@@ -1,0 +1,1137 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <!-- iOS viewport-fit=cover for notched iPhone safe areas & native PWA feel -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>កត់ត្រាចំណាយ - Personal Expense Tracker</title>
+
+    <!-- PWA / iPhone Home Screen Icons & Meta -->
+    <link rel="manifest" href="./manifest.json">
+    <link id="dynamic-favicon" rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link id="dynamic-apple-icon" rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="កត់ត្រាចំណាយ">
+
+    <!-- Google Fonts: Noto Sans Khmer & Kantumruy Pro -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+Khmer:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Khmer"', '"Kantumruy Pro"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        :root {
+            --safe-top: env(safe-area-inset-top, 0px);
+            --safe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+
+        html, body {
+            font-family: 'Noto Sans Khmer', 'Kantumruy Pro', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up {
+            animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        /* Optional iPhone Frame Mode on Desktop / Preview */
+        body.iphone-frame-mode {
+            background: radial-gradient(circle at top, #1e1b4b 0%, #0f172a 65%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            padding: 16px;
+        }
+
+        body.iphone-frame-mode #device-viewport {
+            width: 100%;
+            max-width: 430px;
+            height: min(860px, calc(100vh - 76px));
+            border-radius: 46px;
+            border: 10px solid #1e293b;
+            box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+            overflow: hidden;
+            position: relative;
+            background-color: #f8fafc;
+            display: flex;
+            flex-direction: column;
+        }
+
+        body.iphone-frame-mode #dynamic-island {
+            display: flex;
+        }
+
+        body.iphone-frame-mode #app-scroll-area {
+            flex: 1;
+            overflow-y: auto;
+            padding-bottom: 92px;
+        }
+
+        body.iphone-frame-mode #bottom-tab-bar {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            border-bottom-left-radius: 36px;
+            border-bottom-right-radius: 36px;
+        }
+
+        body.iphone-frame-mode .modal-backdrop {
+            position: absolute;
+            border-radius: 36px;
+        }
+
+        /* Native iOS full-width mode */
+        body:not(.iphone-frame-mode) #device-viewport {
+            width: 100%;
+            max-width: 640px;
+            margin: 0 auto;
+            min-height: 100dvh;
+            background-color: #f8fafc;
+            position: relative;
+        }
+
+        body:not(.iphone-frame-mode) #app-scroll-area {
+            padding-bottom: calc(88px + var(--safe-bottom));
+        }
+
+        body:not(.iphone-frame-mode) #bottom-tab-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            padding-bottom: calc(8px + var(--safe-bottom));
+        }
+
+        .safe-header-pad {
+            padding-top: calc(16px + var(--safe-top));
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased iphone-frame-mode">
+
+    <!-- Subtle Desktop / Preview Frame Toggle Bar -->
+    <div id="frame-toolbar" class="w-full max-w-[430px] flex items-center justify-between px-3 py-2 mb-2 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 text-white text-xs">
+        <div class="flex items-center gap-2">
+            <span class="inline-flex items-center justify-center w-5 h-5 rounded-md bg-indigo-500 text-white">
+                <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+            </span>
+            <span class="font-semibold">ទម្រង់ iPhone (PWA)</span>
+        </div>
+        <button type="button" onclick="toggleIphoneFrameMode()" id="frame-toggle-btn" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 font-semibold transition">
+            ពង្រីកពេញអេក្រង់
+        </button>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+    <!-- Hidden SVG Logo Source for Auto PNG Icon Generation -->
+    <svg id="app-logo-svg" viewBox="0 0 96 96" class="hidden" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+            <linearGradient id="logoGrad" x1="12" y1="12" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#4f46e5"/>
+                <stop offset="100%" stop-color="#7c3aed"/>
+            </linearGradient>
+        </defs>
+        <rect x="6" y="6" width="84" height="84" rx="22" fill="url(#logoGrad)"/>
+        <rect x="14" y="22" width="68" height="54" rx="14" fill="#ffffff" fill-opacity="0.16"/>
+        <path d="M56 42H82V56H56C52.134 56 49 52.866 49 49C49 45.134 52.134 42 56 42Z" fill="#ffffff" fill-opacity="0.95"/>
+        <circle cx="57" cy="49" r="3.8" fill="#4f46e5"/>
+        <rect x="22" y="54" width="8" height="14" rx="3" fill="#93c5fd"/>
+        <rect x="33" y="45" width="8" height="23" rx="3" fill="#ddd6fe"/>
+        <rect x="44" y="36" width="8" height="32" rx="3" fill="#34d399"/>
+    </svg>
+
+    <!-- ===================================================================== -->
+    <!-- DEVICE VIEWPORT (iPhone Frame / Native PWA Shell)                     -->
+    <!-- ===================================================================== -->
+    <div id="device-viewport">
+        <!-- Dynamic Island indicator (visible in iPhone frame mode) -->
+        <div id="dynamic-island" class="hidden items-center justify-center pt-2.5 pb-1 bg-indigo-600 select-none">
+            <div class="w-28 h-6 bg-slate-950 rounded-full flex items-center justify-end pr-2.5 gap-1.5 shadow-inner">
+                <span class="w-2 h-2 rounded-full bg-indigo-950 border border-indigo-400/30"></span>
+            </div>
+        </div>
+
+        <!-- Scrollable App Body -->
+        <div id="app-scroll-area" class="no-scrollbar">
+            <!-- Header & Summary -->
+            <header class="bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-800 text-white safe-header-pad pb-7 px-4 rounded-b-3xl shadow-lg">
+                <div class="flex items-center justify-between mb-4">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-md flex items-center justify-center border border-white/20 shrink-0 p-1">
+                            <svg viewBox="0 0 96 96" class="w-full h-full" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <rect x="10" y="16" width="76" height="64" rx="18" fill="#ffffff" fill-opacity="0.2"/>
+                                <rect x="22" y="54" width="8" height="14" rx="3" fill="#93c5fd"/>
+                                <rect x="33" y="46" width="8" height="22" rx="3" fill="#ddd6fe"/>
+                                <rect x="44" y="38" width="8" height="30" rx="3" fill="#6ee7b7"/>
+                                <circle cx="67" cy="48" r="6" fill="#ffffff"/>
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <h1 class="text-base font-bold leading-tight truncate">កត់ត្រាចំណាយ</h1>
+                            <p class="text-[11px] text-indigo-200 truncate" id="header-rate-display">50/30/20 • 1$ = 4,000 ៛</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <input type="month" id="month-filter" class="bg-white/15 text-white text-xs font-medium px-2 py-1.5 rounded-xl border border-white/20 focus:outline-none focus:ring-2 focus:ring-white/40 cursor-pointer">
+                        <button type="button" onclick="openSettingsModal()" class="p-2 rounded-xl bg-white/15 hover:bg-white/25 transition active:scale-95 border border-white/20" title="ការកំណត់">
+                            <i data-lucide="settings" class="w-4 h-4 text-white"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Summary Cards -->
+                <div class="bg-white/15 backdrop-blur-md border border-white/20 rounded-2xl p-3 shadow-inner">
+                    <div class="grid grid-cols-3 divide-x divide-white/20 text-center">
+                        <div class="px-1.5">
+                            <div class="text-[11px] text-indigo-100 mb-1">សមតុល្យ</div>
+                            <p id="summary-balance-khr" class="text-sm font-bold tracking-tight truncate">0 ៛</p>
+                            <p id="summary-balance-usd" class="text-[10px] text-indigo-200 mt-0.5 truncate">$0.00</p>
+                        </div>
+                        <div class="px-1.5">
+                            <div class="flex items-center justify-center gap-1 text-[11px] text-emerald-200 mb-1">
+                                <i data-lucide="arrow-down-left" class="w-3 h-3"></i>
+                                <span>ចំណូល</span>
+                            </div>
+                            <p id="summary-income-khr" class="text-sm font-bold text-emerald-300 tracking-tight truncate">0 ៛</p>
+                            <p id="summary-income-usd" class="text-[10px] text-emerald-100/80 mt-0.5 truncate">$0.00</p>
+                        </div>
+                        <div class="px-1.5">
+                            <div class="flex items-center justify-center gap-1 text-[11px] text-rose-200 mb-1">
+                                <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+                                <span>ចំណាយ</span>
+                            </div>
+                            <p id="summary-expense-khr" class="text-sm font-bold text-rose-300 tracking-tight truncate">0 ៛</p>
+                            <p id="summary-expense-usd" class="text-[10px] text-rose-100/80 mt-0.5 truncate">$0.00</p>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <main class="px-4 -mt-3 space-y-4">
+                <!-- Quick Add CTA -->
+                <div class="bg-white rounded-2xl p-2.5 shadow-sm border border-slate-100">
+                    <button type="button" onclick="openEntryModal()" class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white font-semibold py-3 px-4 rounded-xl shadow-sm shadow-indigo-200 flex items-center justify-center gap-2 transition text-sm">
+                        <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                        <span>កត់ត្រាប្រតិបត្តិការថ្មី</span>
+                    </button>
+                </div>
+
+                <!-- TAB 1: History & 50/30/20 Budget -->
+                <div id="tab-content-history" class="space-y-4">
+                    <!-- Period Selector (Monthly vs 4 Weeks) -->
+                    <div class="bg-white rounded-2xl p-2.5 shadow-sm border border-slate-100 space-y-2">
+                        <div class="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+                            <button type="button" id="period-monthly-btn" onclick="setPeriodMode('monthly')" class="py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow-sm transition">
+                                ប្រចាំខែ (Monthly)
+                            </button>
+                            <button type="button" id="period-weekly-btn" onclick="setPeriodMode('weekly')" class="py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition">
+                                តាមសប្តាហ៍ (4 Weeks)
+                            </button>
+                        </div>
+                        <div id="week-selector-row" class="hidden grid grid-cols-2 gap-1.5 pt-0.5">
+                            <button type="button" onclick="setSelectedWeek(1)" id="week-btn-1" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition">សប្តាហ៍ ១ (1–7)</button>
+                            <button type="button" onclick="setSelectedWeek(2)" id="week-btn-2" class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 transition">សប្តាហ៍ ២ (8–14)</button>
+                            <button type="button" onclick="setSelectedWeek(3)" id="week-btn-3" class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 transition">សប្តាហ៍ ៣ (15–21)</button>
+                            <button type="button" onclick="setSelectedWeek(4)" id="week-btn-4" class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 transition">សប្តាហ៍ ៤ (22+)</button>
+                        </div>
+                    </div>
+
+                    <!-- 50 / 30 / 20 Budget Progress Bars -->
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-3.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full bg-indigo-600 shrink-0"></span>
+                                    <h2 id="rule-card-title" class="text-xs font-bold text-slate-800 truncate">ការបែងចែកថវិកា ៥០ / ៣០ / ២០</h2>
+                                </div>
+                                <p id="rule-base-income-label" class="text-[11px] text-slate-400 mt-0.5 truncate">គណនាតាមចំណូលខែនេះ៖ 0 ៛</p>
+                            </div>
+                            <button type="button" onclick="openSettingsModal()" class="text-[11px] text-indigo-600 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 shrink-0 transition">
+                                <i data-lucide="sliders-horizontal" class="w-3 h-3"></i>
+                                <span>កំណត់គោលដៅ</span>
+                            </button>
+                        </div>
+
+                        <div class="space-y-3">
+                            <div class="bg-blue-50/50 border border-blue-100/80 rounded-xl p-2.5">
+                                <div class="flex items-center justify-between text-xs mb-1">
+                                    <span class="font-bold text-blue-800 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-600"></span>១. ចំណាយចាំបាច់ (50%)</span>
+                                    <span id="needs-pct-badge" class="text-[11px] font-bold text-blue-700">0%</span>
+                                </div>
+                                <div class="w-full bg-blue-100 h-2 rounded-full overflow-hidden mb-1.5"><div id="needs-progress-bar" class="bg-blue-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div></div>
+                                <div class="flex items-center justify-between text-[10px] text-slate-600 gap-1"><span id="needs-actual-text" class="truncate">បានប្រើ: 0 ៛</span><span id="needs-target-text" class="truncate">គោលដៅ: 0 ៛</span><span id="needs-rem-text" class="font-semibold text-blue-700 shrink-0">សល់: 0 ៛</span></div>
+                            </div>
+
+                            <div class="bg-violet-50/50 border border-violet-100/80 rounded-xl p-2.5">
+                                <div class="flex items-center justify-between text-xs mb-1">
+                                    <span class="font-bold text-violet-800 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-violet-600"></span>២. ចំណាយបន្ទាប់បន្សំ (30%)</span>
+                                    <span id="wants-pct-badge" class="text-[11px] font-bold text-violet-700">0%</span>
+                                </div>
+                                <div class="w-full bg-violet-100 h-2 rounded-full overflow-hidden mb-1.5"><div id="wants-progress-bar" class="bg-violet-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div></div>
+                                <div class="flex items-center justify-between text-[10px] text-slate-600 gap-1"><span id="wants-actual-text" class="truncate">បានប្រើ: 0 ៛</span><span id="wants-target-text" class="truncate">គោលដៅ: 0 ៛</span><span id="wants-rem-text" class="font-semibold text-violet-700 shrink-0">សល់: 0 ៛</span></div>
+                            </div>
+
+                            <div class="bg-emerald-50/50 border border-emerald-100/80 rounded-xl p-2.5">
+                                <div class="flex items-center justify-between text-xs mb-1">
+                                    <span class="font-bold text-emerald-800 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-600"></span>៣. សន្សំ និងវិនិយោគ (20%)</span>
+                                    <span id="savings-pct-badge" class="text-[11px] font-bold text-emerald-700">0%</span>
+                                </div>
+                                <div class="w-full bg-emerald-100 h-2 rounded-full overflow-hidden mb-1.5"><div id="savings-progress-bar" class="bg-emerald-600 h-full rounded-full transition-all duration-500" style="width: 0%"></div></div>
+                                <div class="flex items-center justify-between text-[10px] text-slate-600 gap-1"><span id="savings-actual-text" class="truncate">បានសន្សំ: 0 ៛</span><span id="savings-target-text" class="truncate">គោលដៅ: 0 ៛</span><span id="savings-rem-text" class="font-semibold text-emerald-700 shrink-0">ខ្វះ: 0 ៛</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 4-Week Breakdown Card -->
+                    <div id="weekly-breakdown-card" class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-violet-600"></span>សង្ខេបចំណាយ ៤ សប្តាហ៍</h3>
+                            <span id="weekly-target-badge" class="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">គោលដៅ/សប្តាហ៍: 0 ៛</span>
+                        </div>
+                        <div id="weekly-breakdown-list" class="space-y-2"></div>
+                    </div>
+
+                    <!-- Search & Filters -->
+                    <div class="space-y-2.5">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="search-input" oninput="renderTransactions()" placeholder="ស្វែងរកតាមឈ្មោះ ឬកំណត់ចំណាំ..." class="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500">
+                        </div>
+
+                        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                            <button type="button" onclick="setFilterBucket('all')" id="bucket-filter-all" class="whitespace-nowrap px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white transition">ទាំងអស់</button>
+                            <button type="button" onclick="setFilterBucket('income')" id="bucket-filter-income" class="whitespace-nowrap px-3 py-1 rounded-lg text-[11px] font-semibold bg-teal-50 text-teal-700 border border-teal-200 transition">ចំណូល</button>
+                            <button type="button" onclick="setFilterBucket('needs')" id="bucket-filter-needs" class="whitespace-nowrap px-3 py-1 rounded-lg text-[11px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 transition">ចាំបាច់ 50%</button>
+                            <button type="button" onclick="setFilterBucket('wants')" id="bucket-filter-wants" class="whitespace-nowrap px-3 py-1 rounded-lg text-[11px] font-semibold bg-violet-50 text-violet-700 border border-violet-200 transition">បន្ទាប់បន្សំ 30%</button>
+                            <button type="button" onclick="setFilterBucket('savings')" id="bucket-filter-savings" class="whitespace-nowrap px-3 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 transition">សន្សំ 20%</button>
+                        </div>
+
+                        <div id="category-filter-pills" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1"></div>
+                    </div>
+
+                    <!-- Transactions List -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between px-1">
+                            <h3 id="transaction-list-heading" class="text-xs font-bold text-slate-600">ប្រតិបត្តិការថ្មីៗ</h3>
+                            <span id="transaction-count" class="text-[11px] text-slate-400">0 ប្រតិបត្តិការ</span>
+                        </div>
+                        <div id="transaction-list" class="space-y-2.5"></div>
+                    </div>
+                </div>
+
+                <!-- TAB 2: Analytics -->
+                <div id="tab-content-analytics" class="hidden space-y-4">
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                        <h2 class="text-sm font-bold text-slate-800 mb-1">ប្រៀបធៀបគោលដៅ ៥០/៣០/២០</h2>
+                        <div class="relative h-56 w-full"><canvas id="rule-comparison-chart"></canvas></div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                        <h2 class="text-sm font-bold text-slate-800 mb-1">សមាមាត្រតាមប្រភេទ</h2>
+                        <div class="relative h-64 w-full flex items-center justify-center">
+                            <canvas id="expense-donut-chart"></canvas>
+                            <div id="empty-chart-message" class="hidden text-center text-slate-400">
+                                <i data-lucide="pie-chart" class="w-10 h-10 mx-auto mb-2 opacity-40"></i>
+                                <p class="text-xs">មិនទាន់មានទិន្នន័យសម្រាប់ខែនេះទេ</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                        <h3 class="text-xs font-bold text-slate-700 mb-3">លម្អិតតាមក្រុម ៥០ / ៣០ / ២០</h3>
+                        <div id="category-breakdown-list" class="space-y-3"></div>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- iOS Native Bottom Tab Bar -->
+        <nav id="bottom-tab-bar" class="bg-white/95 backdrop-blur-md border-t border-slate-200/80 px-4 pt-2 flex items-center justify-around z-30">
+            <button type="button" id="nav-history" onclick="switchTab('history')" class="flex flex-col items-center gap-0.5 py-1 px-4 rounded-xl text-indigo-600 transition">
+                <i data-lucide="wallet" class="w-5 h-5"></i>
+                <span class="text-[10px] font-bold">ថវិកា</span>
+            </button>
+            <button type="button" onclick="openEntryModal()" class="flex flex-col items-center justify-center -mt-5 w-12 h-12 rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-300 active:scale-95 transition" title="កត់ត្រាថ្មី">
+                <i data-lucide="plus" class="w-6 h-6"></i>
+            </button>
+            <button type="button" id="nav-analytics" onclick="switchTab('analytics')" class="flex flex-col items-center gap-0.5 py-1 px-4 rounded-xl text-slate-500 transition">
+                <i data-lucide="pie-chart" class="w-5 h-5"></i>
+                <span class="text-[10px] font-semibold">ក្រាហ្វិក</span>
+            </button>
+        </nav>
+
+        <!-- MODAL 1: Add / Edit Transaction -->
+        <div id="entry-modal" class="modal-backdrop fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end justify-center">
+            <div class="bg-white w-full rounded-t-3xl p-5 shadow-2xl animate-slide-up max-h-[90%] overflow-y-auto">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 id="modal-title" class="text-base font-bold text-slate-800">កត់ត្រាប្រតិបត្តិការថ្មី</h2>
+                    <button type="button" onclick="closeEntryModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <form id="transaction-form" onsubmit="handleFormSubmit(event)" class="space-y-4">
+                    <input type="hidden" id="edit-id">
+                    <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
+                        <button type="button" id="type-expense-btn" onclick="setTransactionType('expense')" class="py-2 rounded-lg text-xs font-bold bg-rose-500 text-white shadow-sm transition">ចំណាយ / សន្សំ</button>
+                        <button type="button" id="type-income-btn" onclick="setTransactionType('income')" class="py-2 rounded-lg text-xs font-bold text-slate-600 transition">ចំណូល (Income)</button>
+                    </div>
+                    <div id="bucket-selector-wrapper">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="block text-xs font-semibold text-slate-600">១. ក្រុមធំ (50/30/20)</label>
+                            <button type="button" id="toggle-all-cats-btn" onclick="toggleShowAllCategories()" class="text-[11px] font-semibold text-indigo-600 hover:underline">បង្ហាញគ្រប់ប្រភេទ</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                            <button type="button" id="bucket-btn-needs" onclick="setBudgetBucket('needs', true)" class="py-2 px-1 rounded-lg text-[11px] font-bold bg-blue-600 text-white shadow-sm transition">ចាំបាច់ 50%</button>
+                            <button type="button" id="bucket-btn-wants" onclick="setBudgetBucket('wants', true)" class="py-2 px-1 rounded-lg text-[11px] font-bold text-slate-600 transition">បន្ទាប់បន្សំ 30%</button>
+                            <button type="button" id="bucket-btn-savings" onclick="setBudgetBucket('savings', true)" class="py-2 px-1 rounded-lg text-[11px] font-bold text-slate-600 transition">សន្សំ 20%</button>
+                        </div>
+                    </div>
+                    <div>
+                        <label id="category-grid-label" class="block text-xs font-semibold text-slate-600 mb-1.5">២. ប្រភេទលម្អិត</label>
+                        <div id="category-grid" class="space-y-3"></div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1.5">៣. ចំនួនទឹកប្រាក់</label>
+                        <div class="flex items-center gap-2">
+                            <input type="number" id="input-amount" step="any" min="0.01" required placeholder="0" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-lg font-bold text-slate-800">
+                            <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                <button type="button" id="curr-khr-btn" onclick="setInputCurrency('KHR')" class="px-3 py-2 rounded-lg text-xs font-bold bg-indigo-600 text-white transition">៛ KHR</button>
+                                <button type="button" id="curr-usd-btn" onclick="setInputCurrency('USD')" class="px-3 py-2 rounded-lg text-xs font-bold text-slate-600 transition">$ USD</button>
+                            </div>
+                        </div>
+                        <p id="converted-preview" class="text-[11px] text-indigo-600 font-medium mt-1">ស្មើនឹង៖ $0.00</p>
+                        <p id="amount-error-msg" class="hidden text-[11px] text-rose-600 font-semibold mt-1"></p>
+                    </div>
+                    <div class="grid grid-cols-1 gap-3">
+                        <div><label class="block text-xs font-semibold text-slate-600 mb-1">បរិយាយ / កំណត់ចំណាំ</label><input type="text" id="input-note" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs"></div>
+                        <div><label class="block text-xs font-semibold text-slate-600 mb-1">កាលបរិច្ឆេទ</label><input type="date" id="input-date" required class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs"></div>
+                    </div>
+                    <button type="submit" id="save-transaction-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 rounded-xl shadow-md transition text-sm">រក្សាទុកទិន្នន័យ</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- MODAL 2: Settings & 50/30/20 Target Preview -->
+        <div id="settings-modal" class="modal-backdrop fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-end justify-center">
+            <div class="bg-white w-full rounded-t-3xl p-5 shadow-2xl animate-slide-up space-y-4 max-h-[90%] overflow-y-auto">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-base font-bold text-slate-800">ការកំណត់គោលដៅ និងទិន្នន័យ</h2>
+                    <button type="button" onclick="closeSettingsModal()" class="p-1.5 rounded-full bg-slate-100 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+                </div>
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">អត្រាប្តូរប្រាក់ (១ ដុល្លារ = ? រៀល)</label>
+                        <input type="number" id="setting-exchange-rate" min="100" step="50" oninput="updateSettings503020Preview()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">ចំណូលគោលដៅប្រចាំខែ (៛)</label>
+                        <input type="number" id="setting-monthly-budget" min="0" step="10000" oninput="updateSettings503020Preview()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">ចំណាយគោលដៅប្រចាំខែ (៛) <span class="text-slate-400 font-normal">(0 = គណនាតាមចំណូល)</span></label>
+                        <input type="number" id="setting-monthly-expense" min="0" step="10000" placeholder="0" oninput="updateSettings503020Preview()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-bold">
+                    </div>
+
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold text-slate-700">ការបែងចែកតាម ៥០ / ៣០ / ២០</span>
+                            <span id="settings-split-base-label" class="text-[10px] text-indigo-600 font-semibold">គណនាតាមចំណូល</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 text-center">
+                            <div class="bg-blue-50 border border-blue-100 rounded-xl p-2">
+                                <p class="text-[10px] font-bold text-blue-700">ចាំបាច់ 50%</p>
+                                <p id="settings-preview-needs" class="text-xs font-bold text-blue-900 mt-0.5 truncate">0 ៛</p>
+                                <p id="settings-preview-needs-usd" class="text-[10px] text-blue-600/80 truncate">$0</p>
+                            </div>
+                            <div class="bg-violet-50 border border-violet-100 rounded-xl p-2">
+                                <p class="text-[10px] font-bold text-violet-700">បន្ទាប់បន្សំ 30%</p>
+                                <p id="settings-preview-wants" class="text-xs font-bold text-violet-900 mt-0.5 truncate">0 ៛</p>
+                                <p id="settings-preview-wants-usd" class="text-[10px] text-violet-600/80 truncate">$0</p>
+                            </div>
+                            <div class="bg-emerald-50 border border-emerald-100 rounded-xl p-2">
+                                <p class="text-[10px] font-bold text-emerald-700">សន្សំ 20%</p>
+                                <p id="settings-preview-savings" class="text-xs font-bold text-emerald-900 mt-0.5 truncate">0 ៛</p>
+                                <p id="settings-preview-savings-usd" class="text-[10px] text-emerald-600/80 truncate">$0</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="button" onclick="saveSettings()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2.5 rounded-xl text-xs transition">រក្សាទុកការកំណត់</button>
+                </div>
+                <hr class="border-slate-100">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button type="button" onclick="exportCSV()" class="flex items-center justify-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200 py-2.5 px-3 rounded-xl text-xs font-semibold"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>នាំចេញ CSV</span></button>
+                    <button type="button" onclick="exportJSON()" class="flex items-center justify-center gap-2 bg-slate-100 text-slate-700 border border-slate-200 py-2.5 px-3 rounded-xl text-xs font-semibold"><i data-lucide="download" class="w-4 h-4"></i><span>Backup JSON</span></button>
+                </div>
+                <label class="flex items-center justify-center gap-2 w-full bg-white text-slate-600 border border-dashed border-slate-300 py-2.5 px-3 rounded-xl text-xs font-medium cursor-pointer">
+                    <i data-lucide="upload" class="w-4 h-4"></i><span>ស្តារទិន្នន័យ JSON</span>
+                    <input type="file" id="import-json-input" accept=".json" onchange="importJSON(event)" class="hidden">
+                </label>
+            </div>
+        </div>
+
+        <!-- MODAL 3: Delete Confirmation -->
+        <div id="delete-modal" class="modal-backdrop fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+            <div class="bg-white w-full max-w-xs rounded-3xl p-5 shadow-2xl text-center space-y-4">
+                <div class="w-12 h-12 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mx-auto"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+                <div><h3 class="text-base font-bold text-slate-800">លុបប្រតិបត្តិការនេះ?</h3><p class="text-xs text-slate-500 mt-1">ទិន្នន័យដែលបានលុបមិនអាចទាញយកមកវិញបានទេ។</p></div>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" onclick="closeDeleteModal()" class="py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">បោះបង់</button>
+                    <button type="button" id="confirm-delete-btn" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">លុបចោល</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_TX_KEY = 'kh_expense_iphone_tx_v1';
+        const STORAGE_CFG_KEY = 'kh_expense_iphone_cfg_v1';
+
+        const BUCKET_META = {
+            needs: { id: 'needs', label: 'ចាំបាច់ 50%', fullLabel: '១. ចំណាយចាំបាច់ (50% - Needs)', badgeClass: 'bg-blue-100 text-blue-700', headerBg: 'bg-blue-50 border-blue-200 text-blue-800', color: '#2563eb' },
+            wants: { id: 'wants', label: 'បន្ទាប់បន្សំ 30%', fullLabel: '២. ចំណាយបន្ទាប់បន្សំ (30% - Wants)', badgeClass: 'bg-violet-100 text-violet-700', headerBg: 'bg-violet-50 border-violet-200 text-violet-800', color: '#8b5cf6' },
+            savings: { id: 'savings', label: 'សន្សំ 20%', fullLabel: '៣. សន្សំ និងវិនិយោគ (20% - Savings)', badgeClass: 'bg-emerald-100 text-emerald-700', headerBg: 'bg-emerald-50 border-emerald-200 text-emerald-800', color: '#10b981' }
+        };
+
+        const CATEGORIES = {
+            expense: [
+                { id: 'food', bucket: 'needs', name: 'ម្ហូបអាហារ និងគ្រឿងទេស', shortName: 'ម្ហូបអាហារ', icon: 'utensils', color: '#2563eb', bg: 'bg-blue-100 text-blue-600' },
+                { id: 'utilities', bucket: 'needs', name: 'ថ្លៃផ្ទះ ទឹក ភ្លើង និងអ៊ីនធឺណិត', shortName: 'ផ្ទះ/ទឹកភ្លើង', icon: 'home', color: '#0284c7', bg: 'bg-sky-100 text-sky-600' },
+                { id: 'transport', bucket: 'needs', name: 'ការធ្វើដំណើរ និងសាំង', shortName: 'ធ្វើដំណើរ/សាំង', icon: 'car', color: '#4f46e5', bg: 'bg-indigo-100 text-indigo-600' },
+                { id: 'health', bucket: 'needs', name: 'សុខភាព និងថ្នាំពេទ្យ', shortName: 'សុខភាព', icon: 'heart-pulse', color: '#0ea5e9', bg: 'bg-cyan-100 text-cyan-600' },
+                { id: 'debt', bucket: 'needs', name: 'បំណុលចាំបាច់ / បង់រំលស់', shortName: 'បង់រំលស់', icon: 'credit-card', color: '#1d4ed8', bg: 'bg-blue-100 text-blue-700' },
+                { id: 'family', bucket: 'needs', name: 'គ្រួសារ និងការសិក្សា', shortName: 'គ្រួសារ/សិក្សា', icon: 'graduation-cap', color: '#3b82f6', bg: 'bg-indigo-100 text-indigo-700' },
+                { id: 'coffee', bucket: 'wants', name: 'កាហ្វេ និងភេសជ្ជៈ', shortName: 'កាហ្វេ/ភេសជ្ជៈ', icon: 'coffee', color: '#8b5cf6', bg: 'bg-violet-100 text-violet-600' },
+                { id: 'dining_out', bucket: 'wants', name: 'ញ៉ាំអីក្រៅ និងជប់លៀង', shortName: 'ញ៉ាំអីក្រៅ', icon: 'wine', color: '#a855f7', bg: 'bg-purple-100 text-purple-600' },
+                { id: 'shopping', bucket: 'wants', name: 'ទិញទំនិញ និងសម្លៀកបំពាក់', shortName: 'ទិញទំនិញ', icon: 'shopping-bag', color: '#ec4899', bg: 'bg-pink-100 text-pink-600' },
+                { id: 'entertainment', bucket: 'wants', name: 'កម្សាន្ត និងទេសចរណ៍', shortName: 'កម្សាន្ត', icon: 'plane', color: '#d97706', bg: 'bg-amber-100 text-amber-600' },
+                { id: 'gifts', bucket: 'wants', name: 'កាដូ និងបុណ្យទាន', shortName: 'កាដូ/បុណ្យទាន', icon: 'gift', color: '#f43f5e', bg: 'bg-rose-100 text-rose-600' },
+                { id: 'other_wants', bucket: 'wants', name: 'ផ្សេងៗបន្ទាប់បន្សំ', shortName: 'ផ្សេងៗ', icon: 'more-horizontal', color: '#7c3aed', bg: 'bg-violet-100 text-violet-700' },
+                { id: 'emergency_fund', bucket: 'savings', name: 'មូលនិធិបម្រុងបន្ទាន់', shortName: 'មូលនិធិបម្រុង', icon: 'shield-check', color: '#10b981', bg: 'bg-emerald-100 text-emerald-600' },
+                { id: 'goal_savings', bucket: 'savings', name: 'សន្សំគោលដៅ', shortName: 'សន្សំគោលដៅ', icon: 'piggy-bank', color: '#059669', bg: 'bg-emerald-100 text-emerald-700' },
+                { id: 'investments', bucket: 'savings', name: 'វិនិយោគ និងភាគហ៊ុន', shortName: 'វិនិយោគ', icon: 'trending-up', color: '#0d9488', bg: 'bg-teal-100 text-teal-600' },
+                { id: 'retirement', bucket: 'savings', name: 'សន្សំរយៈពេលវែង', shortName: 'រយៈពេលវែង', icon: 'landmark', color: '#16a34a', bg: 'bg-green-100 text-green-600' }
+            ],
+            income: [
+                { id: 'salary', name: 'ប្រាក់ខែ', shortName: 'ប្រាក់ខែ', icon: 'briefcase', color: '#10b981', bg: 'bg-emerald-100 text-emerald-600' },
+                { id: 'business', name: 'អាជីវកម្ម / លក់ដូរ', shortName: 'អាជីវកម្ម', icon: 'store', color: '#06b6d4', bg: 'bg-cyan-100 text-cyan-600' },
+                { id: 'bonus', name: 'ប្រាក់បន្ថែម / ភាគលាភ', shortName: 'ប្រាក់បន្ថែម', icon: 'award', color: '#8b5cf6', bg: 'bg-violet-100 text-violet-600' },
+                { id: 'other_income', name: 'ចំណូលផ្សេងៗ', shortName: 'ចំណូលផ្សេងៗ', icon: 'plus-circle', color: '#14b8a6', bg: 'bg-teal-100 text-teal-600' }
+            ]
+        };
+
+        let settings = { exchangeRate: 4000, monthlyBudget: 2000000, monthlyExpenseTarget: 0 };
+        let transactions = [];
+        let memoryTransactionsFallback = [];
+        let memorySettingsFallback = null;
+        let currentType = 'expense';
+        let currentBucket = 'needs';
+        let showAllCategoriesInForm = false;
+        let currentInputCurrency = 'KHR';
+        let selectedCategory = 'food';
+        let activeFilterCategory = 'all';
+        let activeFilterBucket = 'all';
+        let periodMode = 'monthly';
+        let selectedWeek = Math.min(4, Math.ceil(new Date().getDate() / 7));
+        let donutChartInstance = null;
+        let barChartInstance = null;
+        let pendingDeleteId = null;
+        let isSubmittingTransaction = false;
+
+        function toggleIphoneFrameMode() {
+            const isFramed = document.body.classList.toggle('iphone-frame-mode');
+            const btn = document.getElementById('frame-toggle-btn');
+            if (btn) btn.textContent = isFramed ? 'ពង្រីកពេញអេក្រង់' : 'ទម្រង់ iPhone';
+            setTimeout(() => updateUI(), 100);
+        }
+
+        function getTodayISO() { return new Date().toISOString().slice(0, 10); }
+        function getWeekOfMonth(dateStr) {
+            if (!dateStr || dateStr.length < 10) return 1;
+            const day = parseInt(dateStr.slice(8, 10), 10);
+            return Number.isFinite(day) ? Math.min(4, Math.ceil(day / 7)) : 1;
+        }
+        function refreshIconsSafe() { try { if (window.lucide?.createIcons) window.lucide.createIcons(); } catch (_) {} }
+
+        function applyDynamicIconsFromSvg() {
+            try {
+                const svgEl = document.getElementById('app-logo-svg');
+                if (!svgEl) return;
+                const svgStr = new XMLSerializer().serializeToString(svgEl);
+                const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr);
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 180;
+                    canvas.height = 180;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, 180, 180);
+                    const pngDataUrl = canvas.toDataURL('image/png');
+                    const appleLink = document.getElementById('dynamic-apple-icon');
+                    const favLink = document.getElementById('dynamic-favicon');
+                    if (appleLink) appleLink.href = pngDataUrl;
+                    if (favLink) favLink.href = pngDataUrl;
+                };
+                img.src = svgDataUrl;
+            } catch (_) {}
+        }
+
+        function loadData() {
+            const today = getTodayISO();
+            const defaults = [
+                { id: 'sample-1', type: 'income', amountKHR: 2000000, originalAmount: 500, originalCurrency: 'USD', category: 'salary', note: 'ប្រាក់ខែប្រចាំខែ', date: today },
+                { id: 'sample-2', type: 'expense', bucket: 'needs', amountKHR: 12000, originalAmount: 12000, originalCurrency: 'KHR', category: 'food', note: 'ទិញម្ហូប និងបាយថ្ងៃត្រង់', date: today },
+                { id: 'sample-3', type: 'expense', bucket: 'wants', amountKHR: 6000, originalAmount: 6000, originalCurrency: 'KHR', category: 'coffee', note: 'កាហ្វេទឹកដោះគោទឹកកក', date: today },
+                { id: 'sample-4', type: 'expense', bucket: 'savings', amountKHR: 400000, originalAmount: 100, originalCurrency: 'USD', category: 'goal_savings', note: 'សន្សំគោលដៅប្រចាំខែ', date: today }
+            ];
+            try {
+                const rawCfg = localStorage.getItem(STORAGE_CFG_KEY);
+                if (rawCfg) settings = { ...settings, ...JSON.parse(rawCfg) };
+                else if (memorySettingsFallback) settings = { ...settings, ...memorySettingsFallback };
+            } catch (_) {}
+            try {
+                const rawTx = localStorage.getItem(STORAGE_TX_KEY);
+                const parsed = rawTx ? JSON.parse(rawTx) : null;
+                if (Array.isArray(parsed)) transactions = parsed;
+                else if (memoryTransactionsFallback.length) transactions = [...memoryTransactionsFallback];
+                else { transactions = [...defaults]; saveTransactions(); }
+            } catch (_) { transactions = [...defaults]; }
+        }
+
+        function saveTransactions() { memoryTransactionsFallback = [...transactions]; try { localStorage.setItem(STORAGE_TX_KEY, JSON.stringify(transactions)); } catch (_) {} }
+        function saveSettingsToStorage() { memorySettingsFallback = { ...settings }; try { localStorage.setItem(STORAGE_CFG_KEY, JSON.stringify(settings)); } catch (_) {} }
+
+        function initApp() {
+            applyDynamicIconsFromSvg();
+            const amountInput = document.getElementById('input-amount');
+            if (amountInput && !amountInput.dataset.boundPreview) {
+                amountInput.addEventListener('input', () => { clearAmountError(); updateConversionPreview(); });
+                amountInput.dataset.boundPreview = 'true';
+            }
+            loadData();
+            initMonthFilter();
+            updateWeekButtons();
+            renderCategoryFilters();
+            renderFormCategories();
+            updateUI();
+            refreshIconsSafe();
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initApp); else initApp();
+
+        function initMonthFilter() {
+            const now = new Date();
+            const monthInput = document.getElementById('month-filter');
+            if (!monthInput) return;
+            if (!monthInput.value) monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            if (!monthInput.dataset.boundChange) {
+                monthInput.addEventListener('change', updateUI);
+                monthInput.dataset.boundChange = 'true';
+            }
+        }
+
+        function formatKHR(amount) { const n = Number.isFinite(Number(amount)) ? Number(amount) : 0; return Math.round(n).toLocaleString('en-US') + ' ៛'; }
+        function formatUSD(amountKHR, customRate = null) { const rate = customRate && customRate > 0 ? customRate : (Number(settings.exchangeRate) > 0 ? Number(settings.exchangeRate) : 4000); const n = Number.isFinite(Number(amountKHR)) ? Number(amountKHR) : 0; return '$' + (n / rate).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+        function getCategoryInfo(type, catId) { const list = CATEGORIES[type] || []; return list.find(c => c.id === catId) || { id: 'other', bucket: 'wants', name: 'ផ្សេងៗ', icon: 'circle-dot', color: '#64748b', bg: 'bg-slate-100 text-slate-600' }; }
+        function resolveTxBucket(tx) { if (tx.bucket && BUCKET_META[tx.bucket]) return tx.bucket; return getCategoryInfo('expense', tx.category).bucket || 'wants'; }
+        function getFilteredTransactionsByMonth() { const selectedMonth = document.getElementById('month-filter')?.value; if (!selectedMonth) return transactions; return transactions.filter(t => t.date && t.date.startsWith(selectedMonth)); }
+
+        function setPeriodMode(mode) {
+            periodMode = mode === 'weekly' ? 'weekly' : 'monthly';
+            const mBtn = document.getElementById('period-monthly-btn');
+            const wBtn = document.getElementById('period-weekly-btn');
+            const weekRow = document.getElementById('week-selector-row');
+            if (periodMode === 'monthly') {
+                mBtn.className = 'py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow-sm transition';
+                wBtn.className = 'py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+                weekRow.classList.add('hidden');
+            } else {
+                wBtn.className = 'py-1.5 text-xs font-bold rounded-lg bg-indigo-600 text-white shadow-sm transition';
+                mBtn.className = 'py-1.5 text-xs font-bold rounded-lg text-slate-600 hover:text-slate-900 transition';
+                weekRow.classList.remove('hidden');
+                updateWeekButtons();
+            }
+            updateUI();
+        }
+        function setSelectedWeek(weekNum) { selectedWeek = Math.min(4, Math.max(1, weekNum)); updateWeekButtons(); updateUI(); }
+        function updateWeekButtons() {
+            for (let i = 1; i <= 4; i++) {
+                const btn = document.getElementById(`week-btn-${i}`);
+                if (!btn) continue;
+                btn.className = i === selectedWeek ? 'px-2 py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition' : 'px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 transition';
+            }
+        }
+
+        function renderWeeklyBreakdown(monthTx, monthlyRuleBase) {
+            const listEl = document.getElementById('weekly-breakdown-list');
+            const badgeEl = document.getElementById('weekly-target-badge');
+            if (!listEl || !badgeEl) return;
+            const customExpTarget = Number(settings.monthlyExpenseTarget) || 0;
+            const monthlyExpTarget = customExpTarget > 0 ? (customExpTarget * 0.80) : (monthlyRuleBase * 0.80);
+            const weeklyExpenseTarget = monthlyExpTarget / 4;
+            badgeEl.textContent = `គោលដៅ/សប្តាហ៍: ${formatKHR(weeklyExpenseTarget)}`;
+            const weeks = [
+                { num: 1, label: 'សប្តាហ៍ ១ (1–7)', spent: 0 },
+                { num: 2, label: 'សប្តាហ៍ ២ (8–14)', spent: 0 },
+                { num: 3, label: 'សប្តាហ៍ ៣ (15–21)', spent: 0 },
+                { num: 4, label: 'សប្តាហ៍ ៤ (22–ចុងខែ)', spent: 0 }
+            ];
+            monthTx.forEach(tx => { if (tx.type === 'expense' && resolveTxBucket(tx) !== 'savings') weeks[getWeekOfMonth(tx.date) - 1].spent += Number(tx.amountKHR) || 0; });
+            listEl.innerHTML = weeks.map(w => {
+                const pct = weeklyExpenseTarget > 0 ? Math.round((w.spent / weeklyExpenseTarget) * 100) : 0;
+                const isOver = weeklyExpenseTarget > 0 && w.spent > weeklyExpenseTarget;
+                const barColor = isOver ? 'bg-rose-500' : (pct >= 80 ? 'bg-amber-500' : 'bg-indigo-600');
+                const activeRing = (periodMode === 'weekly' && selectedWeek === w.num) ? 'ring-2 ring-indigo-500/40 bg-indigo-50/40' : 'bg-slate-50/70';
+                return `<button type="button" onclick="selectedWeek=${w.num};setPeriodMode('weekly');" class="w-full text-left p-2.5 rounded-xl border border-slate-100 transition ${activeRing}"><div class="flex items-center justify-between text-[11px] mb-1"><span class="font-bold text-slate-700">${w.label}</span><span class="font-bold ${isOver ? 'text-rose-600' : 'text-slate-800'}">${formatKHR(w.spent)} <span class="font-normal text-slate-400">(${pct}%)</span></span></div><div class="w-full bg-slate-200/70 h-1.5 rounded-full overflow-hidden"><div class="${barColor} h-full rounded-full transition-all duration-300" style="width:${Math.min(100, pct)}%"></div></div></button>`;
+            }).join('');
+        }
+
+        function updateUI() {
+            document.getElementById('header-rate-display').textContent = `50/30/20 • 1$ = ${settings.exchangeRate.toLocaleString()} ៛`;
+            const monthTx = getFilteredTransactionsByMonth();
+            let monthlyIncomeKHR = 0; monthTx.forEach(t => { if (t.type === 'income') monthlyIncomeKHR += Number(t.amountKHR) || 0; });
+            const customExpTarget = Number(settings.monthlyExpenseTarget) || 0;
+            const monthlyBaseIncome = monthlyIncomeKHR > 0 ? monthlyIncomeKHR : (Number(settings.monthlyBudget) || 0);
+            const monthlyRuleBase = customExpTarget > 0 ? customExpTarget : monthlyBaseIncome;
+            const baseSourceLabel = customExpTarget > 0 ? 'គោលដៅចំណាយ' : (monthlyIncomeKHR === 0 && monthlyBaseIncome > 0 ? 'ចំណូលគោលដៅ' : 'ចំណូលខែនេះ');
+
+            const activeTx = periodMode === 'weekly' ? monthTx.filter(t => getWeekOfMonth(t.date) === selectedWeek) : monthTx;
+            let totalIncomeKHR = 0, totalOutflowKHR = 0, needsKHR = 0, wantsKHR = 0, savingsKHR = 0;
+            activeTx.forEach(t => {
+                const amt = Number(t.amountKHR) || 0;
+                if (t.type === 'income') totalIncomeKHR += amt;
+                else {
+                    totalOutflowKHR += amt;
+                    const b = resolveTxBucket(t);
+                    if (b === 'needs') needsKHR += amt;
+                    else if (b === 'savings') savingsKHR += amt;
+                    else wantsKHR += amt;
+                }
+            });
+            const balanceKHR = totalIncomeKHR - totalOutflowKHR;
+            document.getElementById('summary-balance-khr').textContent = formatKHR(balanceKHR);
+            document.getElementById('summary-balance-usd').textContent = formatUSD(balanceKHR);
+            document.getElementById('summary-income-khr').textContent = formatKHR(totalIncomeKHR);
+            document.getElementById('summary-income-usd').textContent = formatUSD(totalIncomeKHR);
+            document.getElementById('summary-expense-khr').textContent = formatKHR(totalOutflowKHR);
+            document.getElementById('summary-expense-usd').textContent = formatUSD(totalOutflowKHR);
+
+            const isWeekly = periodMode === 'weekly';
+            const ruleBaseAmount = isWeekly ? (monthlyRuleBase / 4) : monthlyRuleBase;
+            document.getElementById('rule-card-title').textContent = isWeekly ? `ថវិកា ៥០/៣០/២០ (សប្តាហ៍ ${selectedWeek})` : 'ការបែងចែកថវិកា ៥០ / ៣០ / ២០';
+            document.getElementById('rule-base-income-label').textContent = `តាម${baseSourceLabel}៖ ${formatKHR(ruleBaseAmount)}`;
+
+            const targets = { needs: ruleBaseAmount * 0.5, wants: ruleBaseAmount * 0.3, savings: ruleBaseAmount * 0.2 };
+            const actuals = { needs: needsKHR, wants: wantsKHR, savings: savingsKHR };
+            renderPillar('needs', actuals.needs, targets.needs, 'bg-blue-600', 'text-blue-700', false);
+            renderPillar('wants', actuals.wants, targets.wants, 'bg-violet-600', 'text-violet-700', false);
+            renderPillar('savings', actuals.savings, targets.savings, 'bg-emerald-600', 'text-emerald-700', true);
+
+            renderWeeklyBreakdown(monthTx, monthlyRuleBase);
+            renderTransactions(activeTx);
+            renderAnalytics(activeTx, totalOutflowKHR, targets, actuals);
+        }
+
+        function renderPillar(key, actual, target, defaultBarClass, defaultTextClass, isSavings) {
+            const bar = document.getElementById(`${key}-progress-bar`);
+            const pctBadge = document.getElementById(`${key}-pct-badge`);
+            const actualEl = document.getElementById(`${key}-actual-text`);
+            const targetEl = document.getElementById(`${key}-target-text`);
+            const remEl = document.getElementById(`${key}-rem-text`);
+            const rawPct = target > 0 ? Math.round((actual / target) * 100) : (actual > 0 ? 100 : 0);
+            bar.style.width = `${Math.min(100, rawPct)}%`;
+            pctBadge.textContent = `${rawPct}%`;
+            actualEl.textContent = `${isSavings ? 'សន្សំ' : 'ប្រើ'}: ${formatKHR(actual)}`;
+            targetEl.textContent = `គោលដៅ: ${formatKHR(target)}`;
+            const diff = target - actual;
+            bar.className = 'h-full rounded-full transition-all duration-500';
+            remEl.className = 'font-semibold shrink-0';
+            if (isSavings) {
+                if (actual >= target && target > 0) { bar.classList.add('bg-emerald-500'); remEl.textContent = `+${formatKHR(Math.abs(diff))}`; remEl.classList.add('text-emerald-700'); }
+                else { bar.classList.add('bg-emerald-600'); remEl.textContent = `ខ្វះ: ${formatKHR(Math.max(0, diff))}`; remEl.classList.add('text-slate-600'); }
+            } else if (diff < 0) { bar.classList.add('bg-rose-600'); remEl.textContent = `លើស: ${formatKHR(Math.abs(diff))}`; remEl.classList.add('text-rose-600'); }
+            else if (rawPct >= 85) { bar.classList.add('bg-amber-500'); remEl.textContent = `សល់: ${formatKHR(diff)}`; remEl.classList.add('text-amber-600'); }
+            else { bar.classList.add(defaultBarClass); remEl.textContent = `សល់: ${formatKHR(diff)}`; remEl.classList.add(defaultTextClass); }
+        }
+
+        function setFilterBucket(bucket) {
+            activeFilterBucket = bucket;
+            activeFilterCategory = 'all';
+            ['all', 'income', 'needs', 'wants', 'savings'].forEach(b => {
+                const btn = document.getElementById(`bucket-filter-${b}`);
+                if (!btn) return;
+                btn.classList.toggle('ring-2', b === bucket);
+                btn.classList.toggle('ring-offset-1', b === bucket);
+                btn.classList.toggle('ring-indigo-500', b === bucket);
+            });
+            renderCategoryFilters();
+            renderTransactions();
+        }
+        function renderCategoryFilters() {
+            const container = document.getElementById('category-filter-pills');
+            const filteredCats = activeFilterBucket === 'income' ? CATEGORIES.income : ['needs', 'wants', 'savings'].includes(activeFilterBucket) ? CATEGORIES.expense.filter(c => c.bucket === activeFilterBucket) : [...CATEGORIES.expense, ...CATEGORIES.income];
+            const allCats = [{ id: 'all', shortName: 'គ្រប់ប្រភេទ' }, ...filteredCats];
+            container.innerHTML = allCats.map(cat => `<button type="button" onclick="setFilterCategory('${cat.id}')" class="whitespace-nowrap px-3 py-1.5 rounded-full text-xs font-semibold transition ${activeFilterCategory === cat.id ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'}">${cat.shortName || cat.name}</button>`).join('');
+        }
+        function setFilterCategory(catId) { activeFilterCategory = catId; renderCategoryFilters(); renderTransactions(); }
+
+        function renderTransactions(sourceTx = null) {
+            const listEl = document.getElementById('transaction-list');
+            const countEl = document.getElementById('transaction-count');
+            const headingEl = document.getElementById('transaction-list-heading');
+            const query = document.getElementById('search-input').value.trim().toLowerCase();
+            const monthTx = getFilteredTransactionsByMonth();
+            let filtered = Array.isArray(sourceTx) ? sourceTx : (periodMode === 'weekly' ? monthTx.filter(t => getWeekOfMonth(t.date) === selectedWeek) : monthTx);
+            if (headingEl) headingEl.textContent = periodMode === 'weekly' ? `ប្រតិបត្តិការសប្តាហ៍ ${selectedWeek}` : 'ប្រតិបត្តិការថ្មីៗ';
+            if (activeFilterBucket === 'income') filtered = filtered.filter(t => t.type === 'income');
+            else if (activeFilterBucket !== 'all') filtered = filtered.filter(t => t.type === 'expense' && resolveTxBucket(t) === activeFilterBucket);
+            if (activeFilterCategory !== 'all') filtered = filtered.filter(t => t.category === activeFilterCategory);
+            if (query) filtered = filtered.filter(t => { const cat = getCategoryInfo(t.type, t.category); return (t.note && t.note.toLowerCase().includes(query)) || cat.name.toLowerCase().includes(query); });
+            filtered = [...filtered].sort((a, b) => (new Date(b.date) - new Date(a.date)) || String(b.id).localeCompare(String(a.id)));
+            countEl.textContent = `${filtered.length} ប្រតិបត្តិការ`;
+            if (!filtered.length) { listEl.innerHTML = `<div class="bg-white rounded-2xl p-8 text-center border border-slate-100"><p class="text-xs font-semibold text-slate-600">មិនមានប្រតិបត្តិការណាមួយឡើយ</p></div>`; return; }
+            listEl.innerHTML = filtered.map(tx => {
+                const cat = getCategoryInfo(tx.type, tx.category);
+                const isIncome = tx.type === 'income';
+                const bucketKey = !isIncome ? resolveTxBucket(tx) : null;
+                const bucketMeta = bucketKey ? BUCKET_META[bucketKey] : null;
+                const sign = isIncome ? '+' : (bucketKey === 'savings' ? '' : '-');
+                const amountColor = isIncome ? 'text-emerald-600' : (bucketKey === 'savings' ? 'text-teal-600' : 'text-rose-600');
+                return `<div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between gap-3"><div class="flex items-center gap-3 min-w-0"><div class="w-10 h-10 rounded-xl ${cat.bg} flex items-center justify-center shrink-0"><i data-lucide="${cat.icon}" class="w-5 h-5"></i></div><div class="min-w-0"><div class="flex items-center gap-1.5"><p class="text-xs font-bold text-slate-800 truncate">${tx.note || cat.name}</p>${bucketMeta ? `<span class="shrink-0 px-1.5 py-0.5 rounded-md text-[9px] font-bold ${bucketMeta.badgeClass}">${bucketMeta.label}</span>` : ''}</div><div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5"><span>${cat.name}</span><span>•</span><span>${tx.date}</span></div></div></div><div class="flex items-center gap-2 shrink-0"><div class="text-right"><p class="text-xs font-bold ${amountColor}">${sign}${formatKHR(tx.amountKHR)}</p><p class="text-[10px] text-slate-400">${formatUSD(tx.amountKHR)}</p></div><div class="flex flex-col gap-1"><button type="button" onclick="editTransaction('${tx.id}')" class="p-1 text-slate-400 hover:text-indigo-600 rounded-lg"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button><button type="button" onclick="askDeleteTransaction('${tx.id}')" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button></div></div></div>`;
+            }).join('');
+            refreshIconsSafe();
+        }
+
+        function switchTab(tabName) {
+            const isHistory = tabName === 'history';
+            document.getElementById('tab-content-history').classList.toggle('hidden', !isHistory);
+            document.getElementById('tab-content-analytics').classList.toggle('hidden', isHistory);
+            document.getElementById('nav-history').className = `flex flex-col items-center gap-0.5 py-1 px-4 rounded-xl transition ${isHistory ? 'text-indigo-600' : 'text-slate-400'}`;
+            document.getElementById('nav-analytics').className = `flex flex-col items-center gap-0.5 py-1 px-4 rounded-xl transition ${!isHistory ? 'text-indigo-600' : 'text-slate-400'}`;
+            if (!isHistory) updateUI();
+        }
+
+        function renderAnalytics(monthTx, totalOutflowKHR, targets, actuals) {
+            try {
+                const barCanvas = document.getElementById('rule-comparison-chart');
+                if (barCanvas && typeof Chart !== 'undefined') {
+                    barChartInstance?.destroy();
+                    barChartInstance = new Chart(barCanvas.getContext('2d'), {
+                        type: 'bar',
+                        data: {
+                            labels: ['ចាំបាច់ (50%)', 'បន្ទាប់បន្សំ (30%)', 'សន្សំ (20%)'],
+                            datasets: [
+                                { label: 'គោលដៅ', data: [targets.needs, targets.wants, targets.savings], backgroundColor: '#cbd5e1', borderRadius: 6 },
+                                { label: 'ជាក់ស្តែង', data: [actuals.needs, actuals.wants, actuals.savings], backgroundColor: ['#2563eb', '#8b5cf6', '#10b981'], borderRadius: 6 }
+                            ]
+                        },
+                        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+                    });
+                }
+            } catch (_) {}
+            const expenses = monthTx.filter(t => t.type === 'expense');
+            const canvas = document.getElementById('expense-donut-chart');
+            const emptyMsg = document.getElementById('empty-chart-message');
+            const breakdownList = document.getElementById('category-breakdown-list');
+            if (!expenses.length || totalOutflowKHR === 0) {
+                donutChartInstance?.destroy();
+                donutChartInstance = null;
+                canvas.classList.add('hidden');
+                emptyMsg.classList.remove('hidden');
+                breakdownList.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">មិនមានទិន្នន័យទេ</p>';
+                return;
+            }
+            canvas.classList.remove('hidden');
+            emptyMsg.classList.add('hidden');
+            const grouped = {};
+            expenses.forEach(t => { grouped[t.category] = (grouped[t.category] || 0) + (Number(t.amountKHR) || 0); });
+            const sortedCats = Object.keys(grouped).map(catId => ({ ...getCategoryInfo('expense', catId), totalKHR: grouped[catId] })).sort((a, b) => b.totalKHR - a.totalKHR);
+            breakdownList.innerHTML = ['needs', 'wants', 'savings'].map(bKey => {
+                const bMeta = BUCKET_META[bKey];
+                const bTotal = actuals[bKey] || 0;
+                const bItems = sortedCats.filter(item => item.bucket === bKey);
+                return `<div class="border border-slate-100 rounded-xl p-3 bg-slate-50/50 space-y-2"><div class="flex items-center justify-between text-xs font-bold"><span>${bMeta.fullLabel}</span><span>${formatKHR(bTotal)}</span></div>${bItems.map(item => `<div class="text-xs flex justify-between"><span>${item.name}</span><span>${formatKHR(item.totalKHR)}</span></div>`).join('')}</div>`;
+            }).join('');
+            try {
+                if (typeof Chart !== 'undefined') {
+                    donutChartInstance?.destroy();
+                    donutChartInstance = new Chart(canvas.getContext('2d'), {
+                        type: 'doughnut',
+                        data: { labels: sortedCats.map(c => c.shortName || c.name), datasets: [{ data: sortedCats.map(c => c.totalKHR), backgroundColor: sortedCats.map(c => c.color), borderWidth: 2, borderColor: '#ffffff' }] },
+                        options: { responsive: true, maintainAspectRatio: false, cutout: '68%', plugins: { legend: { position: 'bottom' } } }
+                    });
+                }
+            } catch (_) {}
+        }
+
+        function setInputCurrency(curr) {
+            currentInputCurrency = curr === 'USD' ? 'USD' : 'KHR';
+            document.getElementById('curr-khr-btn').className = `px-3 py-2 rounded-lg text-xs font-bold transition ${currentInputCurrency === 'KHR' ? 'bg-indigo-600 text-white' : 'text-slate-600'}`;
+            document.getElementById('curr-usd-btn').className = `px-3 py-2 rounded-lg text-xs font-bold transition ${currentInputCurrency === 'USD' ? 'bg-indigo-600 text-white' : 'text-slate-600'}`;
+            updateConversionPreview();
+        }
+        function updateConversionPreview() {
+            const el = document.getElementById('converted-preview');
+            const val = parseFloat(document.getElementById('input-amount')?.value);
+            const rate = Number(settings.exchangeRate) > 0 ? Number(settings.exchangeRate) : 4000;
+            el.textContent = (!Number.isFinite(val) || val <= 0) ? (currentInputCurrency === 'USD' ? 'ស្មើនឹង៖ 0 ៛' : 'ស្មើនឹង៖ $0.00') : (currentInputCurrency === 'USD' ? `ស្មើនឹង៖ ${formatKHR(val * rate)}` : `ស្មើនឹង៖ ${formatUSD(val)}`);
+        }
+        function showAmountError(msg) { const el = document.getElementById('amount-error-msg'); el.textContent = msg; el.classList.remove('hidden'); showToast(msg, 'error'); }
+        function clearAmountError() { const el = document.getElementById('amount-error-msg'); el.textContent = ''; el.classList.add('hidden'); }
+        function getFirstCategoryForBucket(bucket, type = 'expense') { if (type === 'income') return CATEGORIES.income[0]?.id || 'other_income'; const list = CATEGORIES.expense.filter(c => c.bucket === bucket); return (list[0] || CATEGORIES.expense[0] || { id: 'food' }).id; }
+
+        function openEntryModal(editTx = null) {
+            document.getElementById('transaction-form').reset();
+            clearAmountError();
+            showAllCategoriesInForm = false;
+            updateToggleAllBtnText();
+            const today = getTodayISO();
+            if (editTx) {
+                document.getElementById('modal-title').textContent = 'កែប្រែប្រតិបត្តិការ';
+                document.getElementById('edit-id').value = editTx.id;
+                setTransactionType(editTx.type || 'expense');
+                if ((editTx.type || 'expense') === 'expense') setBudgetBucket(resolveTxBucket(editTx), false);
+                setInputCurrency(editTx.originalCurrency || 'KHR');
+                document.getElementById('input-amount').value = editTx.originalAmount || editTx.amountKHR || '';
+                selectedCategory = editTx.category || getFirstCategoryForBucket(currentBucket, editTx.type || 'expense');
+                renderFormCategories();
+                document.getElementById('input-note').value = editTx.note || '';
+                document.getElementById('input-date').value = editTx.date || today;
+            } else {
+                document.getElementById('modal-title').textContent = 'កត់ត្រាប្រតិបត្តិការថ្មី';
+                document.getElementById('edit-id').value = '';
+                setTransactionType('expense');
+                setBudgetBucket('needs', true);
+                setInputCurrency('KHR');
+                document.getElementById('input-date').value = today;
+            }
+            updateConversionPreview();
+            document.getElementById('entry-modal').classList.remove('hidden');
+            refreshIconsSafe();
+        }
+        function closeEntryModal() { clearAmountError(); document.getElementById('entry-modal').classList.add('hidden'); }
+        function setTransactionType(type) {
+            currentType = type === 'income' ? 'income' : 'expense';
+            const isExp = currentType === 'expense';
+            document.getElementById('type-expense-btn').className = `py-2 rounded-lg text-xs font-bold transition ${isExp ? 'bg-rose-500 text-white shadow-sm' : 'text-slate-600'}`;
+            document.getElementById('type-income-btn').className = `py-2 rounded-lg text-xs font-bold transition ${!isExp ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-600'}`;
+            document.getElementById('bucket-selector-wrapper').classList.toggle('hidden', !isExp);
+            if (isExp) setBudgetBucket(currentBucket || 'needs', true);
+            else { selectedCategory = getFirstCategoryForBucket('needs', 'income'); renderFormCategories(); }
+        }
+        function setBudgetBucket(bucket, autoPickFirstCategory = true) {
+            currentBucket = BUCKET_META[bucket] ? bucket : 'needs';
+            const styles = { needs: 'bg-blue-600 text-white shadow-sm', wants: 'bg-violet-600 text-white shadow-sm', savings: 'bg-emerald-600 text-white shadow-sm' };
+            ['needs', 'wants', 'savings'].forEach(b => {
+                document.getElementById(`bucket-btn-${b}`).className = `py-2 px-1 rounded-lg text-[11px] font-bold transition ${b === currentBucket ? styles[b] : 'text-slate-600 hover:text-slate-900'}`;
+            });
+            if (autoPickFirstCategory && currentType === 'expense') {
+                const bucketCats = CATEGORIES.expense.filter(c => c.bucket === currentBucket);
+                if (bucketCats.length && !bucketCats.some(c => c.id === selectedCategory)) selectedCategory = bucketCats[0].id;
+            }
+            renderFormCategories();
+        }
+        function toggleShowAllCategories() { showAllCategoriesInForm = !showAllCategoriesInForm; updateToggleAllBtnText(); renderFormCategories(); }
+        function updateToggleAllBtnText() { document.getElementById('toggle-all-cats-btn').textContent = showAllCategoriesInForm ? 'បង្ហាញតាមក្រុមដែលជ្រើស' : 'បង្ហាញគ្រប់ប្រភេទ (50/30/20)'; }
+        function renderFormCategories() {
+            const grid = document.getElementById('category-grid');
+            if (currentType === 'income') grid.innerHTML = `<div class="grid grid-cols-2 gap-2">${CATEGORIES.income.map(renderCategoryButton).join('')}</div>`;
+            else if (showAllCategoriesInForm) grid.innerHTML = ['needs', 'wants', 'savings'].map(bKey => {
+                const meta = BUCKET_META[bKey];
+                const items = CATEGORIES.expense.filter(c => c.bucket === bKey);
+                return `<div class="space-y-1.5"><div class="px-2.5 py-1 rounded-lg border text-[11px] font-bold ${meta.headerBg}">${meta.fullLabel}</div><div class="grid grid-cols-3 gap-2">${items.map(renderCategoryButton).join('')}</div></div>`;
+            }).join('');
+            else {
+                const items = CATEGORIES.expense.filter(c => c.bucket === currentBucket);
+                grid.innerHTML = `<div class="grid grid-cols-3 gap-2">${items.map(renderCategoryButton).join('')}</div>`;
+            }
+            refreshIconsSafe();
+        }
+        function renderCategoryButton(cat) {
+            const active = selectedCategory === cat.id;
+            return `<button type="button" onclick="selectFormCategory('${cat.id}')" class="flex flex-col items-center justify-center p-2.5 rounded-2xl border text-center transition ${active ? 'border-indigo-600 bg-indigo-50/80 ring-2 ring-indigo-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}"><div class="w-8 h-8 rounded-xl ${cat.bg} flex items-center justify-center mb-1"><i data-lucide="${cat.icon}" class="w-4 h-4"></i></div><span class="text-[10px] font-semibold text-slate-700 leading-tight line-clamp-2">${cat.shortName || cat.name}</span></button>`;
+        }
+        function selectFormCategory(catId) {
+            selectedCategory = catId;
+            if (currentType === 'expense') {
+                const catObj = CATEGORIES.expense.find(c => c.id === catId);
+                if (catObj?.bucket && catObj.bucket !== currentBucket) { setBudgetBucket(catObj.bucket, false); return; }
+            }
+            renderFormCategories();
+        }
+
+        function handleFormSubmit(e) {
+            e?.preventDefault?.(); e?.stopPropagation?.();
+            if (isSubmittingTransaction) return false;
+            isSubmittingTransaction = true;
+            try {
+                const editId = document.getElementById('edit-id').value.trim();
+                const amountEl = document.getElementById('input-amount');
+                const rawStr = String(amountEl.value || '').trim().replace(/,/g, '');
+                const rawAmount = parseFloat(rawStr);
+                if (!rawStr || !Number.isFinite(rawAmount) || rawAmount <= 0) { showAmountError('សូមបញ្ចូលចំនួនទឹកប្រាក់ធំជាង ០!'); amountEl.focus(); return false; }
+                clearAmountError();
+                const rate = Number(settings.exchangeRate) > 0 ? Number(settings.exchangeRate) : 4000;
+                const amountKHR = currentInputCurrency === 'USD' ? Math.round(rawAmount * rate) : Math.round(rawAmount);
+                const resolvedType = currentType === 'income' ? 'income' : 'expense';
+                const resolvedBucket = resolvedType === 'expense' ? (BUCKET_META[currentBucket] ? currentBucket : 'needs') : null;
+                const note = document.getElementById('input-note').value.trim();
+                const date = document.getElementById('input-date').value || getTodayISO();
+                const txObj = { id: editId || `tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type: resolvedType, bucket: resolvedBucket, amountKHR, originalAmount: rawAmount, originalCurrency: currentInputCurrency, category: selectedCategory || getFirstCategoryForBucket(resolvedBucket || 'needs', resolvedType), note, date };
+                if (editId) {
+                    const idx = transactions.findIndex(t => t.id === editId);
+                    if (idx !== -1) transactions[idx] = txObj; else transactions.unshift(txObj);
+                    showToast('បានកែប្រែ!', 'success');
+                } else {
+                    transactions.unshift(txObj);
+                    showToast('បានកត់ត្រា!', 'success');
+                }
+                saveTransactions();
+                closeEntryModal();
+                updateUI();
+                return false;
+            } finally { setTimeout(() => { isSubmittingTransaction = false; }, 150); }
+        }
+
+        function editTransaction(id) { const tx = transactions.find(t => t.id === id); if (tx) openEntryModal(tx); }
+        function askDeleteTransaction(id) {
+            pendingDeleteId = id;
+            document.getElementById('delete-modal').classList.remove('hidden');
+            document.getElementById('confirm-delete-btn').onclick = () => {
+                transactions = transactions.filter(t => t.id !== pendingDeleteId);
+                saveTransactions();
+                closeDeleteModal();
+                updateUI();
+                showToast('បានលុប!', 'success');
+            };
+        }
+        function closeDeleteModal() { document.getElementById('delete-modal').classList.add('hidden'); pendingDeleteId = null; }
+
+        function updateSettings503020Preview() {
+            const rateVal = parseFloat(document.getElementById('setting-exchange-rate')?.value) || 4000;
+            const budgetVal = parseFloat(document.getElementById('setting-monthly-budget')?.value) || 0;
+            const expVal = parseFloat(document.getElementById('setting-monthly-expense')?.value) || 0;
+            const base = expVal > 0 ? expVal : budgetVal;
+
+            const labelEl = document.getElementById('settings-split-base-label');
+            if (labelEl) labelEl.textContent = expVal > 0 ? 'គណនាតាមគោលដៅចំណាយ' : 'គណនាតាមចំណូល';
+
+            const needs = base * 0.5;
+            const wants = base * 0.3;
+            const savings = base * 0.2;
+
+            document.getElementById('settings-preview-needs').textContent = formatKHR(needs);
+            document.getElementById('settings-preview-needs-usd').textContent = formatUSD(needs, rateVal);
+            document.getElementById('settings-preview-wants').textContent = formatKHR(wants);
+            document.getElementById('settings-preview-wants-usd').textContent = formatUSD(wants, rateVal);
+            document.getElementById('settings-preview-savings').textContent = formatKHR(savings);
+            document.getElementById('settings-preview-savings-usd').textContent = formatUSD(savings, rateVal);
+        }
+
+        function openSettingsModal() {
+            document.getElementById('setting-exchange-rate').value = settings.exchangeRate;
+            document.getElementById('setting-monthly-budget').value = settings.monthlyBudget;
+            document.getElementById('setting-monthly-expense').value = settings.monthlyExpenseTarget || 0;
+            updateSettings503020Preview();
+            document.getElementById('settings-modal').classList.remove('hidden');
+            refreshIconsSafe();
+        }
+        function closeSettingsModal() { document.getElementById('settings-modal').classList.add('hidden'); }
+        function saveSettings() {
+            const rate = parseFloat(document.getElementById('setting-exchange-rate').value);
+            const budget = parseFloat(document.getElementById('setting-monthly-budget').value);
+            const expTarget = parseFloat(document.getElementById('setting-monthly-expense').value);
+            if (rate > 0) settings.exchangeRate = rate;
+            if (!Number.isNaN(budget) && budget >= 0) settings.monthlyBudget = budget;
+            if (!Number.isNaN(expTarget) && expTarget >= 0) settings.monthlyExpenseTarget = expTarget;
+            saveSettingsToStorage();
+            closeSettingsModal();
+            updateUI();
+            showToast('បានរក្សាទុក!', 'success');
+        }
+
+        function exportCSV() {
+            if (!transactions.length) return showToast('មិនមានទិន្នន័យ!', 'error');
+            let csv = '\uFEFFកាលបរិច្ឆេទ,ប្រភេទ,ក្រុម,ប្រភេទលម្អិត,បរិយាយ,KHR,USD\n';
+            transactions.forEach(tx => {
+                const cat = getCategoryInfo(tx.type, tx.category);
+                const usdVal = (tx.amountKHR / settings.exchangeRate).toFixed(2);
+                csv += `${tx.date},${tx.type},${resolveTxBucket(tx)},${cat.name},"${(tx.note || '').replace(/"/g, '""')}",${tx.amountKHR},${usdVal}\n`;
+            });
+            downloadFile(csv, `expenses-${getTodayISO()}.csv`, 'text/csv;charset=utf-8;');
+        }
+        function exportJSON() { downloadFile(JSON.stringify({ settings, transactions }, null, 2), `backup-${getTodayISO()}.json`, 'application/json'); }
+        function importJSON(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.transactions)) {
+                        transactions = data.transactions;
+                        if (data.settings) settings = { ...settings, ...data.settings };
+                        saveTransactions();
+                        saveSettingsToStorage();
+                        updateUI();
+                        closeSettingsModal();
+                        showToast('បានស្តារទិន្នន័យ!', 'success');
+                    }
+                } catch (_) { showToast('ឯកសារ JSON មិនត្រឹមត្រូវ!', 'error'); }
+                finally { event.target.value = ''; }
+            };
+            reader.readAsText(file);
+        }
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `${type === 'error' ? 'bg-rose-600' : 'bg-slate-800'} text-white px-4 py-3 rounded-2xl shadow-lg text-xs font-medium`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+    </script>
+</body>
+</html>
